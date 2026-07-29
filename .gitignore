@@ -1,3 +1,4 @@
-links.txt
 available.txt
-
+site/data.json
+.profile/
+__pycache__/

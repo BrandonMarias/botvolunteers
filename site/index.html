@@ -1,0 +1,801 @@
+<!doctype html>
+<!--
+  THESIS: This is a departures board, not a directory of 246 people. It answers
+  "what can I still catch?" in one glance. It refuses the volunteer card grid
+  with photos and bios, which would make the page about people instead of days.
+
+  OWN-WORLD: Cool paper ground, near-black teal ink, one amber signal that only
+  ever means "open slot". Dark sticky rail carrying live status. Tabular
+  numerals everywhere. Dense rows under sticky day headers. System type.
+
+  STORY: A student sees whether anything is open right now, when it was last
+  checked, picks a day, taps a name, and lands on that volunteer's Google
+  booking page. If nothing is open, they learn why and when to come back.
+
+  FIRST VIEWPORT: Dark rail with the board name and a live status sentence
+  ("38 volunteers open · checked 12 minutes ago"). Under it, search plus a
+  By date / By volunteer switch. Then the first day header and its rows, so a
+  bookable name is above the fold on a phone.
+
+  FORM: Departures board. Operate mode — expression never obscures the task.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Open conversation slots with English Chat Student Center volunteers, checked every 30 minutes.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0c1a22">
+<title>Open Slots — English Chat Volunteers</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230c1a22'/><rect x='7' y='9' width='18' height='3' rx='1.5' fill='%23f7b32b'/><rect x='7' y='15' width='12' height='3' rx='1.5' fill='%23f7b32b' opacity='.62'/><rect x='7' y='21' width='15' height='3' rx='1.5' fill='%23f7b32b' opacity='.34'/></svg>">
+<style>
+  :root {
+    --ground: #eef1f4;
+    --panel: #ffffff;
+    --rail: #0c1a22;
+    --rail-ink: #eaf2f6;
+    --rail-ink-2: #90aebd;
+    --ink: #0c1a22;
+    --ink-2: #4a6675;
+    --signal: #8a4b04;
+    --signal-fill: #f7b32b;
+    --line: #d5dde2;
+    --focus: #0f6a94;
+
+    --sp-1: .25rem;  --sp-2: .5rem;   --sp-3: .75rem;
+    --sp-4: 1rem;    --sp-5: 1.5rem;  --sp-6: 2.25rem;  --sp-7: 3.5rem;
+    --radius: 12px;
+    --ease: cubic-bezier(.16, 1, .3, 1);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ground: #0a1318;
+      --panel: #0f1f27;
+      --rail: #061014;
+      --ink: #e9f1f5;
+      --ink-2: #8aa9b8;
+      --signal: #f7b32b;
+      --line: #1d3441;
+      --focus: #64c8f0;
+    }
+  }
+
+  * { box-sizing: border-box; }
+
+  html { -webkit-text-size-adjust: 100%; }
+
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+                 "Helvetica Neue", Arial, sans-serif;
+    font-size: 1rem;
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  /* Rail and controls span the viewport so the board reads as a board, not a
+     centered card; only their contents are held to the reading column. */
+  .wrap { max-width: 44rem; margin: 0 auto; }
+
+  /* ---------- Rail ---------- */
+
+  .rail {
+    background: var(--rail);
+    color: var(--rail-ink);
+    padding: calc(var(--sp-5) + env(safe-area-inset-top)) var(--sp-4) var(--sp-5);
+    border-bottom: 3px solid var(--signal-fill);
+  }
+
+  .rail h1 {
+    margin: 0;
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+  }
+
+  .rail .sub {
+    margin: var(--sp-1) 0 0;
+    font-size: .8125rem;
+    color: var(--rail-ink-2);
+  }
+
+  .status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--sp-2);
+    margin-top: var(--sp-4);
+    font-size: .9375rem;
+  }
+
+  .status .count {
+    font-size: 2rem;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    color: var(--signal-fill);
+  }
+
+  .status .count.zero { color: var(--rail-ink-2); }
+
+  .status .of { color: var(--rail-ink-2); }
+
+  .freshness {
+    display: block;
+    width: 100%;
+    margin-top: var(--sp-2);
+    font-size: .8125rem;
+    color: var(--rail-ink-2);
+  }
+
+  .freshness.stale { color: var(--signal-fill); font-weight: 600; }
+
+  /* ---------- Controls ---------- */
+
+  .controls {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: var(--ground);
+    padding: var(--sp-3) var(--sp-4);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .controls .wrap { display: grid; gap: var(--sp-3); }
+
+  .search {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+
+  .search svg {
+    position: absolute;
+    left: var(--sp-3);
+    width: 18px;
+    height: 18px;
+    color: var(--ink-2);
+    pointer-events: none;
+  }
+
+  .search input {
+    width: 100%;
+    min-height: 48px;
+    padding: var(--sp-2) var(--sp-3) var(--sp-2) 2.5rem;
+    font: inherit;
+    font-size: 1.0625rem; /* ≥16px: stops iOS Safari zooming on focus */
+    color: var(--ink);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+
+  .search input::placeholder { color: var(--ink-2); opacity: 1; }
+
+  .search .clear {
+    position: absolute;
+    right: var(--sp-2);
+    width: 36px;
+    height: 36px;
+    display: none;
+    place-items: center;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--ink-2);
+    font-size: 1.25rem;
+    cursor: pointer;
+  }
+
+  .search.filled .clear { display: grid; }
+
+  .switch {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+    padding: 2px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+
+  .switch button {
+    min-height: 40px;
+    border: 0;
+    border-radius: calc(var(--radius) - 3px);
+    background: transparent;
+    color: var(--ink-2);
+    font: inherit;
+    font-size: .9375rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background .18s var(--ease), color .18s var(--ease);
+  }
+
+  .switch button[aria-pressed="true"] {
+    background: var(--rail);
+    color: var(--rail-ink);
+  }
+
+  /* In dark mode the rail is darker than the panel, so filling the active
+     segment with it would read as recessed. Lift it instead. */
+  @media (prefers-color-scheme: dark) {
+    .switch button[aria-pressed="true"] {
+      background: #24404f;
+      color: var(--ink);
+    }
+  }
+
+  /* ---------- Board ---------- */
+
+  .board {
+    max-width: 44rem;
+    margin: 0 auto;
+    padding: 0 var(--sp-4) var(--sp-7);
+  }
+
+  .day {
+    position: sticky;
+    top: var(--controls-h, 8.2rem);
+    z-index: 10;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    margin: var(--sp-6) 0 var(--sp-2);
+    padding: var(--sp-2) 0;
+    background: var(--ground);
+    border-bottom: 2px solid var(--ink);
+  }
+
+  .day:first-child { margin-top: var(--sp-4); }
+
+  .day .when { font-size: 1.0625rem; font-weight: 700; letter-spacing: -0.01em; }
+  .day .when .rel { color: var(--signal); }
+  .day .open { font-size: .8125rem; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+
+  .rows {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    min-height: 56px;
+    padding: var(--sp-3) var(--sp-4);
+    color: inherit;
+    text-decoration: none;
+    border-top: 1px solid var(--line);
+    transition: background .15s var(--ease);
+  }
+
+  .row:first-child { border-top: 0; }
+
+  .row .name {
+    flex: 1;
+    min-width: 0;
+    font-size: 1.0625rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  .row .meta {
+    font-size: .8125rem;
+    font-weight: 400;
+    color: var(--ink-2);
+    display: block;
+  }
+
+  .row .go {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-1);
+    flex: none;
+    font-size: .9375rem;
+    font-weight: 600;
+    color: var(--signal);
+  }
+
+  .row .go svg { width: 15px; height: 15px; }
+
+  @media (hover: hover) {
+    .row:hover { background: color-mix(in srgb, var(--signal-fill) 12%, var(--panel)); }
+  }
+
+  .row:active { background: color-mix(in srgb, var(--signal-fill) 20%, var(--panel)); }
+
+  /* ---------- Messages ---------- */
+
+  .note {
+    margin: var(--sp-6) 0 0;
+    padding: var(--sp-5) var(--sp-4);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+
+  .note h2 {
+    margin: 0 0 var(--sp-2);
+    font-size: 1.0625rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  .note p {
+    margin: 0 0 var(--sp-3);
+    max-width: 42ch;
+    font-size: .9375rem;
+    color: var(--ink-2);
+  }
+
+  .note p:last-child { margin-bottom: 0; }
+
+  .note a { color: var(--signal); font-weight: 600; }
+
+  .linklike {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-weight: 600;
+    color: var(--signal);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+  }
+
+  .skeleton {
+    height: 56px;
+    border-top: 1px solid var(--line);
+    background: linear-gradient(90deg,
+      transparent, color-mix(in srgb, var(--ink) 6%, transparent), transparent);
+    background-size: 200% 100%;
+    animation: sweep 1.4s linear infinite;
+  }
+
+  .skeleton:first-child { border-top: 0; }
+
+  @keyframes sweep {
+    from { background-position: 150% 0; }
+    to   { background-position: -50% 0; }
+  }
+
+  footer {
+    padding: var(--sp-5) var(--sp-4) calc(var(--sp-6) + env(safe-area-inset-bottom));
+    font-size: .8125rem;
+    color: var(--ink-2);
+    text-align: center;
+  }
+
+  footer a { color: inherit; }
+
+  .visually-hidden {
+    position: absolute;
+    width: 1px; height: 1px;
+    margin: -1px; padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  /* ---------- Motion: one authored moment ---------- */
+
+  .reveal { animation: rise .5s var(--ease) both; }
+
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: none; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: .001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: .001ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <header class="rail">
+    <div class="wrap">
+      <h1>Open Slots</h1>
+      <p class="sub">English Chat Student Center &middot; conversation volunteers</p>
+      <p class="status" id="status">
+        <span class="count" id="count">&mdash;</span>
+        <span class="of" id="statusText">Loading the board&hellip;</span>
+        <span class="freshness" id="freshness"></span>
+      </p>
+    </div>
+  </header>
+
+  <div class="controls">
+   <div class="wrap">
+    <div class="search" id="searchWrap">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+           stroke-linecap="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path>
+      </svg>
+      <label class="visually-hidden" for="q">Search volunteers by name</label>
+      <input id="q" type="search" autocomplete="off" enterkeyhint="search"
+             placeholder="Search a volunteer&hellip;">
+      <button class="clear" id="clear" type="button" aria-label="Clear search">&times;</button>
+    </div>
+
+    <div class="switch" role="group" aria-label="Group the board by">
+      <button type="button" id="byDate" aria-pressed="true">By date</button>
+      <button type="button" id="byName" aria-pressed="false">By volunteer</button>
+    </div>
+   </div>
+  </div>
+
+  <main class="board" id="board" aria-live="polite" aria-busy="true">
+    <div class="rows">
+      <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      Availability is checked automatically every 30 minutes and can change at any
+      time. Booking happens on Google Calendar.<br>
+      <a href="https://sites.google.com/view/english-chat-student-center/Scheduling">
+        Official scheduling page</a>
+    </div>
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var DATA_URL = "data.json";
+  var REFRESH_MS = 5 * 60 * 1000;   // re-check the file while the tab is open
+  var STALE_MIN  = 90;              // flag data older than this
+
+  var el = {
+    count: document.getElementById("count"),
+    statusText: document.getElementById("statusText"),
+    freshness: document.getElementById("freshness"),
+    board: document.getElementById("board"),
+    q: document.getElementById("q"),
+    clear: document.getElementById("clear"),
+    searchWrap: document.getElementById("searchWrap"),
+    byDate: document.getElementById("byDate"),
+    byName: document.getElementById("byName")
+  };
+
+  var state = { data: null, mode: "date", query: "", failed: false };
+
+  // ---------- helpers ----------
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function todayISO() {
+    var d = new Date();
+    return d.getFullYear() + "-" +
+           String(d.getMonth() + 1).padStart(2, "0") + "-" +
+           String(d.getDate()).padStart(2, "0");
+  }
+
+  // Parse as local midnight; new Date("2026-07-29") would be UTC and can slip a day.
+  function localDate(iso) {
+    var p = iso.split("-");
+    return new Date(+p[0], +p[1] - 1, +p[2]);
+  }
+
+  function daysFromToday(iso) {
+    var a = localDate(todayISO()), b = localDate(iso);
+    return Math.round((b - a) / 86400000);
+  }
+
+  function dayHeading(iso) {
+    var n = daysFromToday(iso);
+    var d = localDate(iso);
+    var full = d.toLocaleDateString("en-US", {
+      weekday: "long", month: "long", day: "numeric"
+    });
+    if (n === 0) return { main: "Today", rel: true, note: full };
+    if (n === 1) return { main: "Tomorrow", rel: true, note: full };
+    return { main: full, rel: false, note: n + " days away" };
+  }
+
+  function ago(iso) {
+    var then = new Date(iso);
+    if (isNaN(then)) return { text: "", minutes: Infinity };
+    var mins = Math.max(0, Math.round((Date.now() - then) / 60000));
+    var text;
+    if (mins < 1)        text = "just now";
+    else if (mins === 1) text = "1 minute ago";
+    else if (mins < 60)  text = mins + " minutes ago";
+    else {
+      var h = Math.round(mins / 60);
+      text = h === 1 ? "1 hour ago" : h + " hours ago";
+    }
+    return { text: text, minutes: mins };
+  }
+
+  function plural(n, one, many) { return n === 1 ? one : many; }
+
+  // ---------- render ----------
+
+  function note(title, body) {
+    return '<div class="note reveal"><h2>' + title + "</h2>" + body + "</div>";
+  }
+
+  function rowHTML(name, url, meta) {
+    return '<a class="row" href="' + esc(url) + '" target="_blank" rel="noopener">' +
+             '<span class="name">' + esc(name) +
+               (meta ? '<span class="meta">' + esc(meta) + "</span>" : "") +
+             "</span>" +
+             '<span class="go">Book' +
+               '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+               'stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" ' +
+               'aria-hidden="true"><path d="M5 12h13M12 5l7 7-7 7"/></svg>' +
+             "</span></a>";
+  }
+
+  function matching() {
+    var q = state.query.trim().toLowerCase();
+    var list = state.data.volunteers || [];
+    if (!q) return list;
+    return list.filter(function (v) {
+      return v.name.toLowerCase().indexOf(q) !== -1;
+    });
+  }
+
+  function renderByDate(list) {
+    var today = todayISO();
+    var byDay = {};
+
+    list.forEach(function (v) {
+      (v.days || []).forEach(function (d) {
+        if (!d.date || d.date < today) return;   // never advertise a past day
+        (byDay[d.date] = byDay[d.date] || []).push(v);
+      });
+    });
+
+    var dates = Object.keys(byDay).sort();
+    if (!dates.length) return "";
+
+    return dates.map(function (iso, i) {
+      var h = dayHeading(iso);
+      var people = byDay[iso].slice().sort(function (a, b) {
+        return a.name.localeCompare(b.name);
+      });
+      return '<section class="reveal" style="animation-delay:' +
+               Math.min(i * 45, 360) + 'ms">' +
+               '<div class="day"><span class="when">' +
+                 (h.rel ? '<span class="rel">' + h.main + "</span>" : esc(h.main)) +
+               "</span>" +
+               '<span class="open">' + people.length + " " +
+                 plural(people.length, "volunteer", "volunteers") + "</span></div>" +
+               // No per-row meta here: the sticky day header already names the
+               // day, so repeating it on every row is noise that slows scanning.
+               '<div class="rows">' +
+                 people.map(function (v) { return rowHTML(v.name, v.url, null); }).join("") +
+               "</div></section>";
+    }).join("");
+  }
+
+  function renderByName(list) {
+    var today = todayISO();
+    var people = list.map(function (v) {
+      return {
+        name: v.name,
+        url: v.url,
+        days: (v.days || []).filter(function (d) { return d.date && d.date >= today; })
+      };
+    }).filter(function (v) { return v.days.length; })
+      .sort(function (a, b) { return a.name.localeCompare(b.name); });
+
+    if (!people.length) return "";
+
+    return '<section class="reveal"><div class="day">' +
+             '<span class="when">' + people.length + " " +
+               plural(people.length, "volunteer", "volunteers") + " with open days</span>" +
+           "</div><div class='rows'>" +
+             people.map(function (v, i) {
+               var first = dayHeading(v.days[0].date);
+               var more = v.days.length - 1;
+               var meta = "Next: " + first.main +
+                 (more > 0 ? " · +" + more + " more " + plural(more, "day", "days") : "");
+               return rowHTML(v.name, v.url, meta);
+             }).join("") +
+           "</div></section>";
+  }
+
+  function emptySearch() {
+    return note("No volunteer by that name has open days",
+      "<p>Either the name is spelled differently on the schedule, or that " +
+      "volunteer has nothing open in the next few months.</p>" +
+      '<p><button class="linklike" type="button" id="resetSearch">Clear the search</button> ' +
+      "to see the whole board.</p>");
+  }
+
+  function emptyBoard() {
+    var next = "";
+    if (state.data && state.data.generated_at) {
+      var t = new Date(state.data.generated_at);
+      if (!isNaN(t)) {
+        t.setMinutes(t.getMinutes() + 30);
+        // Some locales render "p.m." — strip the trailing dot so the sentence
+        // that follows does not end in "p.m..".
+        var at = t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+                  .replace(/\.$/, "");
+        next = " The next check is around " + at + ".";
+      }
+    }
+    return note("Nothing is open right now",
+      "<p>All " + (state.data.total_volunteers || 0) + " volunteer calendars were " +
+      "checked and none has a free slot at the moment.</p>" +
+      "<p>This is normal. Volunteers tend to open their calendars in bursts, so " +
+      "slots appear and get taken quickly. The board re-checks every 30 minutes." +
+      next + "</p>" +
+      '<p>Worth bookmarking this page and checking back later, or browsing the ' +
+      '<a href="https://sites.google.com/view/english-chat-student-center/Scheduling">' +
+      "official scheduling page</a> directly.</p>");
+  }
+
+  function errorState() {
+    return note("The board could not load",
+      "<p>The availability file did not load. This usually means the automatic " +
+      "check is still running or briefly failed.</p>" +
+      '<p><button class="linklike" type="button" id="retry">Try again</button></p>');
+  }
+
+  function render() {
+    el.board.setAttribute("aria-busy", "false");
+
+    if (state.failed) { el.board.innerHTML = errorState(); wire(); return; }
+    if (!state.data)  return;
+
+    var list = matching();
+    var html = state.mode === "date" ? renderByDate(list) : renderByName(list);
+
+    if (!html) html = state.query.trim() ? emptySearch() : emptyBoard();
+
+    el.board.innerHTML = html;
+    wire();
+  }
+
+  function wire() {
+    var reset = document.getElementById("resetSearch");
+    if (reset) reset.addEventListener("click", function () {
+      el.q.value = ""; state.query = "";
+      el.searchWrap.classList.remove("filled");
+      render(); el.q.focus();
+    });
+    var retry = document.getElementById("retry");
+    if (retry) retry.addEventListener("click", function () { load(true); });
+  }
+
+  function renderStatus() {
+    var d = state.data;
+    if (!d) return;
+
+    var today = todayISO();
+    var open = (d.volunteers || []).filter(function (v) {
+      return (v.days || []).some(function (x) { return x.date && x.date >= today; });
+    }).length;
+
+    el.count.textContent = open;
+    el.count.classList.toggle("zero", open === 0);
+    el.statusText.textContent = open === 0
+      ? "volunteers open right now"
+      : plural(open, "volunteer has", "volunteers have") + " open days";
+
+    var f = ago(d.generated_at);
+    var stale = f.minutes > STALE_MIN;
+    el.freshness.textContent = stale
+      ? "Last successful check was " + f.text + " — this may be out of date"
+      : "Checked " + f.text + " · " + (d.total_volunteers || 0) + " calendars";
+    el.freshness.classList.toggle("stale", stale);
+
+    document.title = (open > 0 ? "(" + open + ") " : "") +
+                     "Open Slots — English Chat Volunteers";
+  }
+
+  // ---------- data ----------
+
+  function load(showSkeleton) {
+    if (showSkeleton) {
+      state.failed = false;
+      el.board.setAttribute("aria-busy", "true");
+      el.board.innerHTML = '<div class="rows"><div class="skeleton"></div>' +
+                           '<div class="skeleton"></div><div class="skeleton"></div></div>';
+    }
+    fetch(DATA_URL + "?t=" + Date.now(), { cache: "no-store" })
+      .then(function (r) {
+        if (!r.ok) throw new Error(r.status);
+        return r.json();
+      })
+      .then(function (json) {
+        state.data = json;
+        state.failed = false;
+        renderStatus();
+        render();
+      })
+      .catch(function () {
+        if (!state.data) {
+          state.failed = true;
+          el.count.textContent = "!";
+          el.statusText.textContent = "could not reach the board";
+          el.freshness.textContent = "";
+          render();
+        }
+      });
+  }
+
+  // ---------- events ----------
+
+  // Day headers stick directly under the controls bar. Measure it rather than
+  // guessing, so it stays correct when the user scales up their font size.
+  var controls = document.querySelector(".controls");
+  function syncControlsHeight() {
+    document.documentElement.style.setProperty(
+      "--controls-h", controls.offsetHeight + "px");
+  }
+  syncControlsHeight();
+  if (window.ResizeObserver) new ResizeObserver(syncControlsHeight).observe(controls);
+  else window.addEventListener("resize", syncControlsHeight);
+
+  var debounce;
+  el.q.addEventListener("input", function () {
+    state.query = el.q.value;
+    el.searchWrap.classList.toggle("filled", !!state.query);
+    clearTimeout(debounce);
+    debounce = setTimeout(render, 120);
+  });
+
+  el.clear.addEventListener("click", function () {
+    el.q.value = ""; state.query = "";
+    el.searchWrap.classList.remove("filled");
+    render(); el.q.focus();
+  });
+
+  function setMode(mode) {
+    if (state.mode === mode) return;
+    state.mode = mode;
+    el.byDate.setAttribute("aria-pressed", String(mode === "date"));
+    el.byName.setAttribute("aria-pressed", String(mode === "name"));
+    render();
+  }
+
+  el.byDate.addEventListener("click", function () { setMode("date"); });
+  el.byName.addEventListener("click", function () { setMode("name"); });
+
+  setInterval(function () {
+    if (!document.hidden) { load(false); renderStatus(); }
+  }, REFRESH_MS);
+
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) { load(false); renderStatus(); }
+  });
+
+  load(true);
+})();
+</script>
+</body>
+</html>

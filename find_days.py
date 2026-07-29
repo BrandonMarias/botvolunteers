@@ -2,63 +2,97 @@
 BotVolunter - Shows the available days for each volunteer.
 
 Usage:
-    python find_days.py             # Opens a window to sign in to Google
+    python find_days.py             # Uses the cached links.txt, no window opens
+    python find_days.py --refresh   # Opens a window to sign in and rebuild links.txt
     python find_days.py --months 2  # Check 2 months ahead (default: 3)
 """
 
+import argparse
 import asyncio
-import sys
+import json
+import os
+import re
 from datetime import datetime
-from playwright.async_api import async_playwright, TimeoutError as PlaywrightTimeoutError
+from playwright.async_api import async_playwright
 
 SITES_URL = "https://sites.google.com/view/english-chat-student-center/Scheduling?authuser=0"
+LINKS_FILE = "links.txt"
+OUTPUT_FILE = "available.txt"
+DATA_FILE = os.path.join("site", "data.json")
+PROFILE_DIR = ".profile"          # Keeps the Google session between runs
 MAX_CONCURRENT = 5
 MONTHS = 3
 
+MONTH_NAMES = ("January", "February", "March", "April", "May", "June", "July",
+               "August", "September", "October", "November", "December")
+WEEKDAY_NAMES = ("Monday", "Tuesday", "Wednesday", "Thursday",
+                 "Friday", "Saturday", "Sunday")
 
-# ---------- Phase 1: Get links (requires login) ----------
+LINK_SELECTOR = """els => els
+    .filter(e => e.href.includes('calendar.google.com') || e.href.includes('calendar.app.google'))
+    .map(e => ({name: (e.innerText||e.textContent||'').trim(), url: e.href}))
+    .filter(v => v.name.length > 0)
+"""
 
-async def get_links_with_login(playwright):
+
+# ---------- Links: cached file or fresh scrape ----------
+
+def load_links():
+    """Read the volunteers cached in links.txt. Returns [] if there is no file."""
+    if not os.path.exists(LINKS_FILE):
+        return []
+
+    volunteers, seen = [], set()
+    with open(LINKS_FILE, encoding="utf-8") as f:
+        for line in f:
+            name, sep, url = line.strip().partition("\t")
+            if not sep or not url or url in seen:
+                continue
+            seen.add(url)
+            volunteers.append({"name": name, "url": url})
+    return volunteers
+
+
+def save_links(volunteers):
+    with open(LINKS_FILE, "w", encoding="utf-8") as f:
+        for v in volunteers:
+            f.write(f"{v['name']}\t{v['url']}\n")
+
+
+async def refresh_links(playwright):
     """Open a visible browser so the user can sign in and collect all the links."""
-    browser = await playwright.chromium.launch(
+    context = await playwright.chromium.launch_persistent_context(
+        PROFILE_DIR,
         headless=False,
+        no_viewport=True,
         args=["--start-maximized"],
     )
-    context = await browser.new_context(no_viewport=True)
-    page = await context.new_page()
+    page = context.pages[0] if context.pages else await context.new_page()
 
-    # Go straight to the volunteers page
     print("[*] Opening volunteers page...")
     await page.goto(SITES_URL, wait_until="domcontentloaded", timeout=30000)
-
-    # Check whether already logged in
     await page.wait_for_timeout(2000)
-    current_url = page.url
 
-    if "accounts.google.com" in current_url or "signin" in current_url:
+    if "accounts.google.com" in page.url or "signin" in page.url:
         print("\n[!] You need to sign in to Google.")
         print("    Sign in using the window that just opened.")
-        print("    Press Enter here once you are on the volunteers page...")
-        input()
-    else:
-        print("[*] You already have an active session.")
-        print("    If you see the full list of volunteers, press Enter to continue...")
-        input()
+        print("    Waiting for the volunteers page...")
+        # No Enter needed: we poll until the links show up (up to 5 minutes)
+        for _ in range(150):
+            await page.wait_for_timeout(2000)
+            if await page.eval_on_selector_all("a", LINK_SELECTOR):
+                break
+        else:
+            print("[!] Timed out waiting for sign in.")
 
-    # Scroll to load everything
     print("[*] Loading all volunteers (scrolling)...")
     for _ in range(30):
         await page.evaluate("window.scrollBy(0, 800)")
         await page.wait_for_timeout(120)
     await page.wait_for_timeout(2000)
 
-    links = await page.eval_on_selector_all("a", """els => els
-        .filter(e => e.href.includes('calendar.google.com') || e.href.includes('calendar.app.google'))
-        .map(e => ({name: (e.innerText||e.textContent||'').trim(), url: e.href}))
-        .filter(v => v.name.length > 0)
-    """)
-
-    await browser.close()
+    links = await page.eval_on_selector_all("a", LINK_SELECTOR)
+    await context.close()
 
     seen, unique = set(), []
     for v in links:
@@ -70,15 +104,64 @@ async def get_links_with_login(playwright):
     return unique
 
 
-# ---------- Phase 2: Check availability (public, headless) ----------
+# ---------- Date labels ----------
 
-async def get_available_days(semaphore, browser, volunteer, idx, total):
+def normalize_day(label, month_header):
+    """Turn an aria-label + month header into {'date': '2026-07-29', 'label': ...}.
+
+    The label already carries the month in some views, so it wins over the
+    header (which can lag behind when the 'Next month' click doesn't land).
+    'date' is None when the label can't be parsed; 'label' is always usable.
+    """
+    header_month = header_year = ""
+    m = re.search(r"\b([A-Z][a-z]+)\s+(\d{4})\b", month_header or "")
+    if m:
+        header_month, header_year = m.group(1), m.group(2)
+
+    lm = re.search(r"\b(" + "|".join(MONTH_NAMES) + r")\b", label)
+    month = lm.group(1) if lm else header_month
+
+    dm = re.search(r"\b(\d{1,2})\b", label)
+    day = dm.group(1) if dm else ""
+
+    wm = re.search(r"\b(" + "|".join(WEEKDAY_NAMES) + r")\b", label)
+    weekday = wm.group(1) if wm else ""
+
+    if not (day and month):
+        return {"date": None, "label": label.strip()}
+
+    year = int(header_year) if header_year else datetime.now().year
+
+    # The header can sit on a different month than the label around a year
+    # boundary: "December 2026" + "January 3" really means January 2027.
+    if header_month and month != header_month:
+        gap = MONTH_NAMES.index(month) - MONTH_NAMES.index(header_month)
+        if gap < -6:
+            year += 1
+        elif gap > 6:
+            year -= 1
+
+    try:
+        iso = datetime(year, MONTH_NAMES.index(month) + 1, int(day)).strftime("%Y-%m-%d")
+    except ValueError:
+        iso = None
+
+    out = f"{month} {int(day)}, {year}"
+    if weekday:
+        out = f"{weekday}, {out}"
+    return {"date": iso, "label": out}
+
+
+# ---------- Availability check (public, headless) ----------
+
+async def get_available_days(semaphore, browser, volunteer, idx, total, months):
     async with semaphore:
         name = volunteer["name"]
-        url  = volunteer["url"]
-        available = []
+        url = volunteer["url"]
+        available, seen = [], set()
+        error = None
 
-        ctx  = await browser.new_context(viewport={"width": 1280, "height": 900}, locale="en-US")
+        ctx = await browser.new_context(viewport={"width": 1280, "height": 900}, locale="en-US")
         page = await ctx.new_page()
 
         try:
@@ -86,7 +169,7 @@ async def get_available_days(semaphore, browser, volunteer, idx, total):
             await page.goto(url, wait_until="networkidle", timeout=30000)
             await page.wait_for_timeout(2000)
 
-            for month_offset in range(MONTHS):
+            for month_offset in range(months):
                 if month_offset > 0:
                     nb = page.locator('button[aria-label="Next month"]')
                     if await nb.count() == 0:
@@ -114,85 +197,114 @@ async def get_available_days(semaphore, browser, volunteer, idx, total):
                 for btn in btns:
                     label = await btn.get_attribute("aria-label") or ""
                     if label and "no available times" not in label.lower():
-                        full_label = f"{label}, {current_month}" if current_month else label
-                        available.append(full_label)
+                        day = normalize_day(label, current_month)
+                        key = day["date"] or day["label"]
+                        if key not in seen:
+                            seen.add(key)
+                            available.append(day)
 
-        except Exception:
-            pass
+        except Exception as e:
+            error = type(e).__name__
         finally:
             await page.close()
             await ctx.close()
 
-        status = f"({len(available)} days)" if available else "(no availability)"
+        if error:
+            status = f"(error: {error})"
+        elif available:
+            status = f"({len(available)} days)"
+        else:
+            status = "(no availability)"
         print(f"  [{idx:>3}/{total}] {name:<30} {status}", flush=True)
-        if available:
-            for d in available:
-                print(f"              > {d}")
+        for d in available:
+            print(f"              > {d['label']}")
 
-        return name, available
+        available.sort(key=lambda d: d["date"] or "9999")
+        return {"name": name, "url": url, "days": available, "error": error}
 
 
 # ---------- Main ----------
 
-async def main():
-    global MONTHS
-    if "--months" in sys.argv:
-        try:
-            MONTHS = int(sys.argv[sys.argv.index("--months") + 1])
-        except (ValueError, IndexError):
-            pass
+def parse_args():
+    parser = argparse.ArgumentParser(description="Shows the available days for each volunteer.")
+    parser.add_argument("--months", type=int, default=MONTHS,
+                        help=f"How many months ahead to check (default: {MONTHS})")
+    parser.add_argument("--refresh", action="store_true",
+                        help="Open a browser to sign in and rebuild links.txt")
+    parser.add_argument("--concurrency", type=int, default=MAX_CONCURRENT,
+                        help=f"Calendars checked in parallel (default: {MAX_CONCURRENT})")
+    return parser.parse_args()
 
+
+async def main():
+    args = parse_args()
     start = datetime.now()
 
     async with async_playwright() as p:
-        # Phase 1: Get links with login
-        volunteers = await get_links_with_login(p)
+        volunteers = [] if args.refresh else load_links()
 
-        if not volunteers:
-            print("[!] No volunteers found. Make sure you signed in correctly.")
-            return
+        if volunteers:
+            print(f"[*] Using {len(volunteers)} volunteers from {LINKS_FILE} (no sign in needed)")
+        else:
+            if not args.refresh:
+                print(f"[!] No {LINKS_FILE} found, a sign in is needed the first time.")
+            volunteers = await refresh_links(p)
+            if not volunteers:
+                print("[!] No volunteers found. Make sure you signed in correctly.")
+                return
+            save_links(volunteers)
 
-        # Save links to avoid repeating if run again
-        with open("links.txt", "w", encoding="utf-8") as f:
-            for v in volunteers:
-                f.write(f"{v['name']}\t{v['url']}\n")
-
-        # Phase 2: Check calendars in parallel (headless, public)
+        # Check calendars in parallel (headless, public)
         browser = await p.chromium.launch(headless=True)
-        semaphore = asyncio.Semaphore(MAX_CONCURRENT)
+        semaphore = asyncio.Semaphore(args.concurrency)
         total = len(volunteers)
-        print(f"[*] Checking {total} calendars ({MONTHS} months)...\n")
+        print(f"[*] Checking {total} calendars ({args.months} months)...\n")
 
         tasks = [
-            get_available_days(semaphore, browser, v, i+1, total)
+            get_available_days(semaphore, browser, v, i + 1, total, args.months)
             for i, v in enumerate(volunteers)
         ]
         results = await asyncio.gather(*tasks)
         await browser.close()
 
     # Summary
-    with_avail = [(n, d) for n, d in results if d]
+    with_avail = [r for r in results if r["days"]]
+    failed = [r for r in results if r["error"]]
     elapsed = int((datetime.now() - start).total_seconds())
 
     print(f"\n{'='*60}")
     print(f"VOLUNTEERS WITH AVAILABILITY: {len(with_avail)}/{len(volunteers)}")
     print(f"{'='*60}")
-    for name, days in with_avail:
-        print(f"\n{name}:")
-        for d in days:
-            print(f"  - {d}")
+    for r in with_avail:
+        print(f"\n{r['name']}:")
+        for d in r["days"]:
+            print(f"  - {d['label']}")
 
     print(f"\n[*] Time: {elapsed}s ({elapsed//60}m {elapsed%60}s)")
 
-    with open("available.txt", "w", encoding="utf-8") as f:
+    with open(OUTPUT_FILE, "w", encoding="utf-8") as f:
         f.write(f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}\n")
         f.write(f"Volunteers with availability: {len(with_avail)}/{len(volunteers)}\n\n")
-        for name, days in with_avail:
-            f.write(f"{name}:\n")
-            for d in days:
-                f.write(f"  - {d}\n")
+        for r in with_avail:
+            f.write(f"{r['name']}:\n")
+            for d in r["days"]:
+                f.write(f"  - {d['label']}\n")
             f.write("\n")
-    print(f"[+] Saved: available.txt")
+    print(f"[+] Saved: {OUTPUT_FILE}")
+
+    # Machine-readable feed for the website
+    payload = {
+        "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "months_checked": args.months,
+        "total_volunteers": len(volunteers),
+        "with_availability": len(with_avail),
+        "errors": len(failed),
+        "volunteers": with_avail,
+    }
+    os.makedirs(os.path.dirname(DATA_FILE), exist_ok=True)
+    with open(DATA_FILE, "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, indent=1)
+    print(f"[+] Saved: {DATA_FILE}")
 
 
 if __name__ == "__main__":

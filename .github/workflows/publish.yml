@@ -1,0 +1,90 @@
+name: Check availability and publish
+
+on:
+  schedule:
+    # Every 30 minutes. GitHub queues cron jobs on a best-effort basis, so the
+    # real interval drifts; the site always shows how old the data actually is.
+    - cron: "*/30 * * * *"
+  push:
+    branches: [master]
+    paths:
+      - "site/**"
+      - "find_days.py"
+      - "links.txt"
+      - ".github/workflows/publish.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Never let a slow run overlap the next scheduled one. The in-flight run wins:
+# cancelling it would publish nothing, and stale data beats no data.
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Python deps
+        run: pip install -r requirements.txt
+
+      - name: Cache Playwright browsers
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ hashFiles('requirements.txt') }}
+
+      - name: Install Chromium
+        run: playwright install --with-deps chromium
+
+      - name: Check every volunteer calendar
+        run: python find_days.py --concurrency 10 --months 3
+
+      - name: Refuse to publish a broken scrape
+        run: |
+          python - <<'PY'
+          import json, sys
+
+          with open("site/data.json", encoding="utf-8") as f:
+              d = json.load(f)
+
+          total, errors = d["total_volunteers"], d["errors"]
+          print(f"{total} calendars checked, {errors} errored, "
+                f"{d['with_availability']} with availability")
+
+          if total == 0:
+              sys.exit("links.txt produced no volunteers - refusing to publish.")
+
+          # A handful of timeouts is normal. Half the board failing means Google
+          # changed something or the runner is degraded; keep the last good
+          # deploy live instead of publishing a falsely empty board.
+          if errors > total / 2:
+              sys.exit(f"{errors}/{total} calendars failed - refusing to publish.")
+          PY
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: scrape
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
