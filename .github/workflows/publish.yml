@@ -2,9 +2,13 @@ name: Check availability and publish
 
 on:
   schedule:
-    # Every 30 minutes. GitHub queues cron jobs on a best-effort basis, so the
-    # real interval drifts; the site always shows how old the data actually is.
-    - cron: "*/30 * * * *"
+    # Every 30 minutes, deliberately off the :00/:30 boundary. GitHub runs cron
+    # on a best-effort basis and drops queued jobs under load, and the start of
+    # every hour is its worst congestion window, so "*/30" is the one schedule
+    # most likely to be skipped entirely. An odd offset gets picked up far more
+    # reliably. It is still best-effort: the site always shows the real age of
+    # the data and flags it as stale past 90 minutes.
+    - cron: "13,43 * * * *"
   push:
     branches: [master]
     paths:
