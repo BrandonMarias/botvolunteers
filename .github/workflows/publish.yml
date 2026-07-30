@@ -55,7 +55,10 @@ jobs:
         run: playwright install --with-deps chromium
 
       - name: Check every volunteer calendar
-        run: python find_days.py --concurrency 10 --months 3
+        # --sync-links re-reads the roster from the center's site first, so
+        # volunteers added or removed there show up here within one cycle. It
+        # falls back to the committed links.txt if that page cannot be read.
+        run: python find_days.py --sync-links --concurrency 10 --months 3
 
       - name: Refuse to publish a broken scrape
         run: |

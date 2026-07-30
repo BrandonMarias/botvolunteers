@@ -59,6 +59,78 @@ def save_links(volunteers):
             f.write(f"{v['name']}\t{v['url']}\n")
 
 
+async def collect_links(page):
+    """Scroll the whole page and return the unique calendar links on it."""
+    for _ in range(30):
+        await page.evaluate("window.scrollBy(0, 800)")
+        await page.wait_for_timeout(120)
+    await page.wait_for_timeout(2000)
+
+    seen, unique = set(), []
+    for v in await page.eval_on_selector_all("a", LINK_SELECTOR):
+        if v["url"] not in seen:
+            seen.add(v["url"])
+            unique.append(v)
+    return unique
+
+
+async def sync_links(playwright, cached):
+    """Re-read the volunteer list headlessly, with no Google session.
+
+    The site turned out to be publicly readable, so the list can be refreshed
+    on every run instead of relying on a snapshot that silently goes stale when
+    the center adds or removes volunteers.
+
+    Falls back to the cached list if the page is unreachable or returns
+    implausibly few links, so one bad page load can never wipe the board.
+    """
+    try:
+        browser = await playwright.chromium.launch(headless=True)
+        ctx = await browser.new_context(viewport={"width": 1280, "height": 900},
+                                        locale="en-US")
+        page = await ctx.new_page()
+        await page.goto(SITES_URL, wait_until="domcontentloaded", timeout=45000)
+        await page.wait_for_timeout(3000)
+
+        if "accounts.google.com" in page.url or "signin" in page.url.lower():
+            print("[!] The volunteer page now requires a sign in. Keeping the cached list.")
+            print("    Run 'python find_days.py --refresh' locally to rebuild links.txt.")
+            await browser.close()
+            return cached, False
+
+        found = await collect_links(page)
+        await browser.close()
+    except Exception as e:
+        print(f"[!] Could not re-read the volunteer list ({type(e).__name__}). Keeping the cached list.")
+        return cached, False
+
+    if not found:
+        print("[!] The volunteer page returned no links. Keeping the cached list.")
+        return cached, False
+
+    # A page that half-loaded is worse than a slightly old list.
+    if cached and len(found) < len(cached) / 2:
+        print(f"[!] Only {len(found)} links found vs {len(cached)} cached - looks like a "
+              f"partial load. Keeping the cached list.")
+        return cached, False
+
+    old = {v["url"]: v["name"] for v in cached}
+    new = {v["url"]: v["name"] for v in found}
+    added = [new[u] for u in new if u not in old]
+    removed = [old[u] for u in old if u not in new]
+
+    if added or removed:
+        print(f"[+] Volunteer list changed: {len(added)} added, {len(removed)} removed")
+        for n in added:
+            print(f"      + {n}")
+        for n in removed:
+            print(f"      - {n}")
+    else:
+        print(f"[*] Volunteer list unchanged ({len(found)} volunteers)")
+
+    return found, bool(added or removed)
+
+
 async def refresh_links(playwright):
     """Open a visible browser so the user can sign in and collect all the links."""
     context = await playwright.chromium.launch_persistent_context(
@@ -86,19 +158,8 @@ async def refresh_links(playwright):
             print("[!] Timed out waiting for sign in.")
 
     print("[*] Loading all volunteers (scrolling)...")
-    for _ in range(30):
-        await page.evaluate("window.scrollBy(0, 800)")
-        await page.wait_for_timeout(120)
-    await page.wait_for_timeout(2000)
-
-    links = await page.eval_on_selector_all("a", LINK_SELECTOR)
+    unique = await collect_links(page)
     await context.close()
-
-    seen, unique = set(), []
-    for v in links:
-        if v["url"] not in seen:
-            seen.add(v["url"])
-            unique.append(v)
 
     print(f"[+] {len(unique)} volunteers found\n")
     return unique
@@ -231,6 +292,9 @@ def parse_args():
                         help=f"How many months ahead to check (default: {MONTHS})")
     parser.add_argument("--refresh", action="store_true",
                         help="Open a browser to sign in and rebuild links.txt")
+    parser.add_argument("--sync-links", action="store_true",
+                        help="Re-read the volunteer list headlessly before checking "
+                             "(keeps the cached list if the page cannot be read)")
     parser.add_argument("--concurrency", type=int, default=MAX_CONCURRENT,
                         help=f"Calendars checked in parallel (default: {MAX_CONCURRENT})")
     return parser.parse_args()
@@ -243,7 +307,12 @@ async def main():
     async with async_playwright() as p:
         volunteers = [] if args.refresh else load_links()
 
-        if volunteers:
+        if volunteers and args.sync_links:
+            print(f"[*] Re-reading the volunteer list ({len(volunteers)} cached)...")
+            volunteers, changed = await sync_links(p, volunteers)
+            if changed:
+                save_links(volunteers)
+        elif volunteers:
             print(f"[*] Using {len(volunteers)} volunteers from {LINKS_FILE} (no sign in needed)")
         else:
             if not args.refresh:
