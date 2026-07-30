@@ -1,0 +1,13 @@
+name = "botvolunteers-trigger"
+main = "worker.js"
+compatibility_date = "2026-07-29"
+
+# Same minutes as the workflow's own schedule block. If GitHub's scheduler ever
+# starts working, the two land in the same concurrency group and queue instead
+# of doubling the scrape rate.
+[triggers]
+crons = ["13,43 * * * *"]
+
+# Secrets are set with `wrangler secret put`, never committed:
+#   GITHUB_TOKEN  - fine-grained PAT, Actions: read and write, this repo only
+#   TRIGGER_KEY   - any random string, guards the manual /?key=... check
