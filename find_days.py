@@ -13,6 +13,7 @@ import json
 import os
 import re
 from datetime import datetime
+from urllib.parse import parse_qs, urlparse
 from playwright.async_api import async_playwright
 
 SITES_URL = "https://sites.google.com/view/english-chat-student-center/Scheduling?authuser=0"
@@ -59,6 +60,24 @@ def save_links(volunteers):
             f.write(f"{v['name']}\t{v['url']}\n")
 
 
+def unwrap_safelink(url):
+    """Recover the real calendar URL from an Outlook safelinks wrapper.
+
+    A few roster entries were pasted from Outlook, which rewrites links through
+    its redirector. Two reasons not to keep the wrapper: it sends students
+    through a third-party redirect instead of straight to the calendar, and its
+    tracking parameters carry the sending staff member's email address, which
+    has no business in a public repository or on a public page.
+    """
+    if "safelinks.protection.outlook.com" not in url:
+        return url
+    try:
+        real = parse_qs(urlparse(url).query).get("url", [None])[0]
+        return real or url
+    except ValueError:
+        return url
+
+
 async def collect_links(page):
     """Scroll the whole page and return the unique calendar links on it."""
     for _ in range(30):
@@ -68,9 +87,12 @@ async def collect_links(page):
 
     seen, unique = set(), []
     for v in await page.eval_on_selector_all("a", LINK_SELECTOR):
-        if v["url"] not in seen:
-            seen.add(v["url"])
-            unique.append(v)
+        # Unwrap before deduping: the same calendar can appear both wrapped
+        # and bare, and the wrappers differ from each other in tracking noise.
+        url = unwrap_safelink(v["url"])
+        if url not in seen:
+            seen.add(url)
+            unique.append({"name": v["name"], "url": url})
     return unique
 
 

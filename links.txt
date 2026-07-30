@@ -29,7 +29,7 @@ Sister Urbina	https://calendar.app.google/jc7xesyE4ZibQEXY6
 Diane Peterson	https://calendar.google.com/calendar/u/0/appointments/schedules/AcZssZ0beJ3tp61NF5lTvrkBb1mdVZKW1T96QvfPZEnWM32y2q688geQuZ2BuJDvwevNedgtHtE5yfrN
 Natalia Ward	https://calendar.google.com/calendar/u/0/appointments/schedules/AcZssZ1wuqqBMh9ZQVT9WQUofa0yF2dEnU_ACne3IQuj39NaURRraVklg2aKXY5dIs3iTITMSae1u7um
 Nathan Johnson	https://calendar.app.google/oFs5taATLWW6CQtd8
-Theresa Sexton	https://nam10.safelinks.protection.outlook.com/?url=https%3A%2F%2Fcalendar.app.google%2F1v4nBusWqi8xBiDTA&data=05%7C02%7Camanda.huertas%40churchofjesuschrist.org%7C4ee1bdc4157f4057cfc808dd48a767c9%7C61e6eeb35fd74aaaae3c61e8deb09b79%7C0%7C0%7C638746606053775509%7CUnknown%7CTWFpbGZsb3d8eyJFbXB0eU1hcGkiOnRydWUsIlYiOiIwLjAuMDAwMCIsIlAiOiJXaW4zMiIsIkFOIjoiTWFpbCIsIldUIjoyfQ%3D%3D%7C0%7C%7C%7C&sdata=aL5qQ2oL185t4cYxAMrsoyxQKWuvo4KATNisr3S1wrI%3D&reserved=0
+Theresa Sexton	https://calendar.app.google/1v4nBusWqi8xBiDTA
 James Findlay	https://calendar.google.com/calendar/u/0/appointments/schedules/AcZssZ1BIbJfFa2tVldoePGZmZ67pTXZ_y6ZKm6jkUGtygqQFC_dgGCb_a5YFzYU7rPjtMSEqHJubwtJ
 Chad Neth	https://calendar.google.com/calendar/u/0/appointments/schedules/AcZssZ0kkR-Dt8Bc4mSe-YE-Gbt0bBVPNozNzbntUPTNc8iNotg2-7u4uTJoOhXtrP2L_Vk1S27pgfcX
 Elder Davis	https://calendar.google.com/calendar/u/0/appointments/schedules/AcZssZ0LmtLtrsNfffoiRfgn_njYsrrSHWlfGziOxzwxG-lkNh6Mc2ftcwpmzw5D3l5-re3vrm4beLKx
@@ -101,7 +101,7 @@ Brent Higginson	https://calendar.app.google/DreFeBxxHv6HzGgaA
 Kymberli Draper	https://calendar.app.google/5kQxvm2cfVFo3tq4A
 Elder White	https://calendar.app.google/GsV9XgsPMMphWnm89
 Mara Reed	https://calendar.app.google/4pfPGpJtyjDRNrAv8
-Johnny Johnson	https://nam10.safelinks.protection.outlook.com/?url=https%3A%2F%2Fcalendar.app.google%2FWg6Svz6GibqFkqdk9&data=05%7C02%7CAmanda.Huertas%40churchofjesuschrist.org%7C8c65223f9f9b441b133908ddf7b4b26a%7C61e6eeb35fd74aaaae3c61e8deb09b79%7C0%7C0%7C638939077667502121%7CUnknown%7CTWFpbGZsb3d8eyJFbXB0eU1hcGkiOnRydWUsIlYiOiIwLjAuMDAwMCIsIlAiOiJXaW4zMiIsIkFOIjoiTWFpbCIsIldUIjoyfQ%3D%3D%7C0%7C%7C%7C&sdata=PdBEwUqW7Nk1hUoaE5EjpnUFD1%2B9FJSmfqg0xuAStTk%3D&reserved=0
+Johnny Johnson	https://calendar.app.google/Wg6Svz6GibqFkqdk9
 Sister Carter	https://calendar.google.com/calendar/u/0/appointments/schedules/AcZssZ3Z6O7p7ehpf6C53kNjWzVnLJcvJFH6mWXuae0zJaU_foyesXtBR8t1A6LQ_Mfp_6pPIrH4NX3y
 Lauren Bosworth	https://calendar.app.google/vw1tPqZbJjV5g7xC8
 Elder Aston	https://calendar.app.google/hzBrkw7QxAPT2Lsv7
@@ -234,7 +234,7 @@ Kim Wheeler	https://calendar.app.google/rQhQB55eavN2GasC7
 Luke Christensen	https://calendar.app.google/bpXv6NqSjfCNpyQWA
 Jonas Hagman	https://calendar.app.google/R3bVmcn5wrUqufG86
 Owen Parker	https://calendar.app.google/w56RtL1Ahry6tFaaA
-Damian Idiart	https://nam10.safelinks.protection.outlook.com/?url=https%3A%2F%2Fcalendar.app.google%2FzpSu9Etm9xiJnbwSA&data=05%7C02%7Camanda.huertas%40churchofjesuschrist.org%7C8d690b1d38894e5dc21908de89b5f747%7C61e6eeb35fd74aaaae3c61e8deb09b79%7C0%7C0%7C639099611824753980%7CUnknown%7CTWFpbGZsb3d8eyJFbXB0eU1hcGkiOnRydWUsIlYiOiIwLjAuMDAwMCIsIlAiOiJXaW4zMiIsIkFOIjoiTWFpbCIsIldUIjoyfQ%3D%3D%7C40000%7C%7C%7C&sdata=1i6N3iTQgqpe%2FSOQoJ9BNNbiISu8SXW7I0LE7sWmTvQ%3D&reserved=0
+Damian Idiart	https://calendar.app.google/zpSu9Etm9xiJnbwSA
 Sandra Hancock	https://calendar.app.google/8fCPKPkTcWjuUJEw7
 Erica Taney	https://calendar.app.google/XwaZg3Z8KEPNVZye6
 Sharon Elwell	https://calendar.app.google/ZdMXTbXdimzvKWT66
