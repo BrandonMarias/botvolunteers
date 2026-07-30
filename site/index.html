@@ -384,6 +384,41 @@
 
   footer a { color: inherit; }
 
+  /* Authorship credit. Deliberately not amber: in this system amber means
+     "there is an open slot" and nothing else, so spending it here would blunt
+     the one signal the board exists to give. */
+  .credit {
+    display: inline-flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+    margin-top: var(--sp-5);
+    padding: var(--sp-3) var(--sp-4);
+    text-align: left;
+    text-decoration: none;
+    color: var(--ink);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    transition: border-color .18s var(--ease);
+  }
+
+  .credit .who { font-size: .9375rem; font-weight: 600; letter-spacing: -0.01em; }
+
+  .credit .where {
+    display: inline-flex;
+    align-items: center;
+    gap: .3rem;
+    font-size: .8125rem;
+    color: var(--ink-2);
+  }
+
+  .credit .where svg { width: 13px; height: 13px; }
+
+  @media (hover: hover) {
+    .credit:hover { border-color: var(--ink-2); }
+    .credit:hover .where { color: var(--ink); }
+  }
+
   .visually-hidden {
     position: absolute;
     width: 1px; height: 1px;
@@ -458,6 +493,17 @@
       time. Booking happens on Google Calendar.<br>
       <a href="https://sites.google.com/view/english-chat-student-center/Scheduling">
         Official scheduling page</a>
+
+      <br>
+      <a class="credit" href="https://brandonmarias.dev" target="_blank" rel="noopener">
+        <span class="who">Built by Brandon Marias</span>
+        <span class="where">brandonmarias.dev
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 12h13M12 5l7 7-7 7"/>
+          </svg>
+        </span>
+      </a>
     </div>
   </footer>
 </div>
