@@ -23,7 +23,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Open conversation slots with English Chat Student Center volunteers, checked every 30 minutes.">
+<meta name="description" content="Open conversation slots with English Chat Student Center volunteers, checked every 2 hours.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#0c1a22">
 <title>Open Slots — English Chat Volunteers</title>
@@ -489,7 +489,7 @@
 
   <footer>
     <div class="wrap">
-      Availability is checked automatically every 30 minutes and can change at any
+      Availability is checked automatically every 2 hours and can change at any
       time. Booking happens on Google Calendar.<br>
       <a href="https://sites.google.com/view/english-chat-student-center/Scheduling">
         Official scheduling page</a>
@@ -514,7 +514,16 @@
 
   var DATA_URL = "data.json";
   var REFRESH_MS = 5 * 60 * 1000;   // re-check the file while the tab is open
-  var STALE_MIN  = 90;              // flag data older than this
+
+  // How often the scraper actually runs. Everything the page says about
+  // freshness derives from this one number, so changing the schedule only
+  // means changing it here.
+  var CHECK_EVERY_MIN = 120;
+
+  // Flag data as stale only once a full cycle has been missed, plus room for
+  // the scrape itself and some drift. Tighter than this and a healthy board
+  // would sit permanently under a warning.
+  var STALE_MIN = CHECK_EVERY_MIN + 45;
 
   var el = {
     count: document.getElementById("count"),
@@ -685,7 +694,7 @@
     if (state.data && state.data.generated_at) {
       var t = new Date(state.data.generated_at);
       if (!isNaN(t)) {
-        t.setMinutes(t.getMinutes() + 30);
+        t.setMinutes(t.getMinutes() + CHECK_EVERY_MIN);
         // Some locales render "p.m." — strip the trailing dot so the sentence
         // that follows does not end in "p.m..".
         var at = t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
@@ -697,8 +706,8 @@
       "<p>All " + (state.data.total_volunteers || 0) + " volunteer calendars were " +
       "checked and none has a free slot at the moment.</p>" +
       "<p>This is normal. Volunteers tend to open their calendars in bursts, so " +
-      "slots appear and get taken quickly. The board re-checks every 30 minutes." +
-      next + "</p>" +
+      "slots appear and get taken quickly. The board re-checks every " +
+      (CHECK_EVERY_MIN / 60) + " hours." + next + "</p>" +
       '<p>Worth bookmarking this page and checking back later, or browsing the ' +
       '<a href="https://sites.google.com/view/english-chat-student-center/Scheduling">' +
       "official scheduling page</a> directly.</p>");
