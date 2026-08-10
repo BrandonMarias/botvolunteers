@@ -23,7 +23,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Open conversation slots with English Chat Student Center volunteers, checked every 2 hours.">
+<meta name="description" content="Open conversation slots with English Chat Student Center volunteers, checked every hour.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#0c1a22">
 <title>Open Slots — English Chat Volunteers</title>
@@ -489,7 +489,8 @@
 
   <footer>
     <div class="wrap">
-      Availability is checked automatically every 2 hours and can change at any
+      Availability is checked automatically
+      <span id="cadence">every hour</span> and can change at any
       time. Booking happens on Google Calendar.<br>
       <a href="https://sites.google.com/view/english-chat-student-center/Scheduling">
         Official scheduling page</a>
@@ -517,8 +518,8 @@
 
   // How often the scraper actually runs. Everything the page says about
   // freshness derives from this one number, so changing the schedule only
-  // means changing it here.
-  var CHECK_EVERY_MIN = 120;
+  // means changing it here — and the systemd timer on the VPS to match.
+  var CHECK_EVERY_MIN = 60;
 
   // Flag data as stale only once a full cycle has been missed, plus room for
   // the scrape itself and some drift. Tighter than this and a healthy board
@@ -592,6 +593,15 @@
   }
 
   function plural(n, one, many) { return n === 1 ? one : many; }
+
+  // "every hour", "every 2 hours", "every 30 minutes" — never "every 1 hours".
+  function cadence() {
+    var m = CHECK_EVERY_MIN;
+    if (m < 60) return "every " + m + " minutes";
+    if (m === 60) return "every hour";
+    if (m % 60 === 0) return "every " + (m / 60) + " hours";
+    return "every " + (m / 60).toFixed(1) + " hours";
+  }
 
   // ---------- render ----------
 
@@ -706,8 +716,8 @@
       "<p>All " + (state.data.total_volunteers || 0) + " volunteer calendars were " +
       "checked and none has a free slot at the moment.</p>" +
       "<p>This is normal. Volunteers tend to open their calendars in bursts, so " +
-      "slots appear and get taken quickly. The board re-checks every " +
-      (CHECK_EVERY_MIN / 60) + " hours." + next + "</p>" +
+      "slots appear and get taken quickly. The board re-checks " + cadence() +
+      "." + next + "</p>" +
       '<p>Worth bookmarking this page and checking back later, or browsing the ' +
       '<a href="https://sites.google.com/view/english-chat-student-center/Scheduling">' +
       "official scheduling page</a> directly.</p>");
@@ -807,6 +817,12 @@
   }
 
   // ---------- events ----------
+
+  // Keep the footer's wording tied to the constant too. The HTML carries the
+  // right text already, so this only matters as a guard against the two
+  // drifting apart when the schedule changes.
+  var cadenceEl = document.getElementById("cadence");
+  if (cadenceEl) cadenceEl.textContent = cadence();
 
   // Day headers stick directly under the controls bar. Measure it rather than
   // guessing, so it stays correct when the user scales up their font size.
