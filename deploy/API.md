@@ -11,9 +11,10 @@ page fetch from a plain HTTP address — it is blocked as mixed content, silentl
 from the user's point of view. So the API must be reachable over HTTPS with a
 valid certificate.
 
-Cloudflare Tunnel handles that with no open ports and no certificate to renew,
-and it is already installed. This is what a tunnel is actually for: exposing
-one live service, not hosting a static page.
+On a VPS that just means a reverse proxy in front of the API. Caddy does it
+with two lines and renews the certificate on its own; no tunnel is involved,
+because a tunnel solves the problem of a machine with no public IP, and this
+machine has one.
 
 ## 1. Install
 
@@ -49,8 +50,10 @@ RestartSec=5
 WantedBy=multi-user.target
 ```
 
-`--host 127.0.0.1` is deliberate: the API listens only on the machine itself
-and reaches the world through the tunnel. Nothing is exposed directly.
+`--host 127.0.0.1` is deliberate: uvicorn listens only on the machine itself,
+and Caddy is the only thing that can reach it. Binding uvicorn to `0.0.0.0`
+would put it on the public internet unencrypted, next to the properly
+configured one.
 
 ```sh
 sudo systemctl daemon-reload
@@ -58,29 +61,62 @@ sudo systemctl enable --now volunteers-api
 curl localhost:8000/health
 ```
 
-## 3. Publish it through the tunnel
+## 3. Put HTTPS in front of it
 
-Add an ingress rule to your `cloudflared` config, above the catch-all:
-
-```yaml
-ingress:
-  - hostname: api.brandonmarias.dev
-    service: http://localhost:8000
-  - service: http_status:404
-```
-
-Then point the hostname at the tunnel and restart it:
+Install Caddy:
 
 ```sh
-cloudflared tunnel route dns <TUNNEL_NAME> api.brandonmarias.dev
-sudo systemctl restart cloudflared
+sudo apt install -y debian-keyring debian-archive-keyring apt-transport-https curl
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' \
+  | sudo gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' \
+  | sudo tee /etc/apt/sources.list.d/caddy-stable.list
+sudo apt update && sudo apt install -y caddy
 ```
 
-Check it from anywhere:
+Replace `/etc/caddy/Caddyfile` with:
+
+```
+api.brandonmarias.dev {
+    reverse_proxy localhost:8000
+}
+```
+
+That is the whole configuration. Caddy obtains the certificate on first start
+and renews it thereafter.
+
+```sh
+sudo systemctl reload caddy
+```
+
+### DNS
+
+Add an `A` record for `api.brandonmarias.dev` pointing at the VPS IP, and
+**leave it grey-clouded (DNS only)**.
+
+This is the same trap that cost days on the main domain. With Cloudflare's
+proxy on, Caddy cannot complete the certificate challenge, because the request
+never reaches the VPS. Grey cloud, certificate issues in seconds.
+
+If the firewall is on, ports 80 and 443 have to be open — 80 is not optional,
+it is how the certificate gets issued:
+
+```sh
+sudo ufw allow 80,443/tcp
+```
+
+Check from anywhere:
 
 ```sh
 curl https://api.brandonmarias.dev/health
 ```
+
+### If you would rather not expose the VPS IP
+
+Grey-clouded DNS publishes the server's address. That is ordinary and fine for
+this. The alternative is Cloudflare Tunnel, which keeps the IP private and
+needs no open ports, at the cost of another moving part. It is a reasonable
+choice for a machine without a public IP; on a VPS it is optional.
 
 ## 4. Point the page at it
 

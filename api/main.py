@@ -5,9 +5,9 @@ static page on GitHub Pages. Nothing here writes, and nothing here talks to
 Google - if this process dies, the worst case is a page that says it cannot
 reach the board.
 
-Run it behind Cloudflare Tunnel or a reverse proxy, never exposed directly:
-the page is served over HTTPS, so a plain-HTTP API would be blocked by the
-browser as mixed content.
+Bind it to localhost and put a reverse proxy in front, never expose it
+directly: the page is served over HTTPS, so a plain-HTTP API would be blocked
+by the browser as mixed content.
 """
 
 import json
