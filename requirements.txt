@@ -1,1 +1,6 @@
+# Scraper
 playwright>=1.44.0
+
+# API that serves the scraped data to the static page
+fastapi>=0.110.0
+uvicorn[standard]>=0.29.0
