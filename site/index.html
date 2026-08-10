@@ -512,7 +512,7 @@
 (function () {
   "use strict";
 
-  var DATA_URL = "data.json";
+  var DATA_URL = "https://volunteersapi.brandonmarias.dev/availability";
   var REFRESH_MS = 5 * 60 * 1000;   // re-check the file while the tab is open
 
   // How often the scraper actually runs. Everything the page says about
@@ -781,7 +781,10 @@
       el.board.innerHTML = '<div class="rows"><div class="skeleton"></div>' +
                            '<div class="skeleton"></div><div class="skeleton"></div></div>';
     }
-    fetch(DATA_URL + "?t=" + Date.now(), { cache: "no-store" })
+    // No cache-buster: the API sends Cache-Control itself, and letting the
+    // browser honour it is what keeps a classroom refreshing at once from
+    // landing on the VPS all at the same moment.
+    fetch(DATA_URL)
       .then(function (r) {
         if (!r.ok) throw new Error(r.status);
         return r.json();

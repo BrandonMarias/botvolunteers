@@ -1,0 +1,42 @@
+name: Publish site
+
+# Deploy only. No scraping happens here — that runs on the VPS, which is what
+# the retired workflow got disabled for. This one publishes the static page
+# when it changes, which is what Actions is actually for: a handful of runs a
+# month, seconds each, triggered by a push rather than a clock.
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "site/**"
+      - ".github/workflows/publish-site.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # site/data.json is gitignored and deliberately not shipped: the page
+      # reads live data from the API, and a stale copy sitting next to it would
+      # only be there to mislead if the fetch ever fell back to it.
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - id: deploy
+        uses: actions/deploy-pages@v4
