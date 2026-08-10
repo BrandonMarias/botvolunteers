@@ -11,10 +11,12 @@ page fetch from a plain HTTP address — it is blocked as mixed content, silentl
 from the user's point of view. So the API must be reachable over HTTPS with a
 valid certificate.
 
-On a VPS that just means a reverse proxy in front of the API. Caddy does it
-with two lines and renews the certificate on its own; no tunnel is involved,
-because a tunnel solves the problem of a machine with no public IP, and this
-machine has one.
+On a VPS that just means a reverse proxy in front of the API — nginx with
+certbot, alongside whatever else the box already serves. No tunnel is involved:
+a tunnel solves the problem of a machine with no public IP, and this machine
+has one.
+
+The API lives at `https://volunteersapi.brandonmarias.dev`.
 
 ## 1. Install
 
@@ -28,8 +30,8 @@ git pull
 
 ## 2. Run it as a service
 
-`/etc/systemd/system/volunteers-api.service` — replace `USER` with your
-username:
+`/etc/systemd/system/volunteers-api.service`, assuming the dedicated
+`volunteers` user from `INSTALL.md`:
 
 ```ini
 [Unit]
@@ -38,11 +40,11 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-User=USER
-WorkingDirectory=/home/USER/botvolunteers
-Environment=VOLUNTEERS_DATA=/home/USER/botvolunteers/site/data.json
+User=volunteers
+WorkingDirectory=/home/volunteers/botvolunteers
+Environment=VOLUNTEERS_DATA=/home/volunteers/botvolunteers/site/data.json
 Environment=VOLUNTEERS_ORIGINS=https://volunteers.brandonmarias.dev,https://brandonmarias.github.io
-ExecStart=/home/USER/botvolunteers/.venv/bin/uvicorn api.main:app --host 127.0.0.1 --port 8000
+ExecStart=/home/volunteers/botvolunteers/.venv/bin/uvicorn api.main:app --host 127.0.0.1 --port 8000
 Restart=always
 RestartSec=5
 
@@ -51,7 +53,7 @@ WantedBy=multi-user.target
 ```
 
 `--host 127.0.0.1` is deliberate: uvicorn listens only on the machine itself,
-and Caddy is the only thing that can reach it. Binding uvicorn to `0.0.0.0`
+and nginx is the only thing that can reach it. Binding uvicorn to `0.0.0.0`
 would put it on the public internet unencrypted, next to the properly
 configured one.
 
@@ -61,62 +63,66 @@ sudo systemctl enable --now volunteers-api
 curl localhost:8000/health
 ```
 
-## 3. Put HTTPS in front of it
+## 3. Put nginx in front of it
 
-Install Caddy:
+`/etc/nginx/sites-available/volunteersapi`:
 
-```sh
-sudo apt install -y debian-keyring debian-archive-keyring apt-transport-https curl
-curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' \
-  | sudo gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
-curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' \
-  | sudo tee /etc/apt/sources.list.d/caddy-stable.list
-sudo apt update && sudo apt install -y caddy
-```
+```nginx
+server {
+    listen 80;
+    listen [::]:80;
+    server_name volunteersapi.brandonmarias.dev;
 
-Replace `/etc/caddy/Caddyfile` with:
+    # The payload is JSON and the audience is on phones. It compresses about
+    # 4.5x, which is worth having when 200 people check it several times a day.
+    gzip on;
+    gzip_types application/json;
+    gzip_min_length 512;
+    gzip_proxied any;
 
-```
-api.brandonmarias.dev {
-    reverse_proxy localhost:8000
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 30s;
+    }
 }
 ```
 
-That is the whole configuration. Caddy obtains the certificate on first start
-and renews it thereafter.
+**Do not add CORS headers here.** FastAPI already sends them, and a browser
+rejects a response carrying two `Access-Control-Allow-Origin` headers — the
+board would fail to load with an error that looks like CORS is missing when in
+fact it is duplicated. If CORS ever needs changing, it changes in
+`VOLUNTEERS_ORIGINS`, never in nginx.
 
 ```sh
-sudo systemctl reload caddy
+sudo ln -s /etc/nginx/sites-available/volunteersapi /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx
 ```
 
-### DNS
+### DNS, then the certificate
 
-Add an `A` record for `api.brandonmarias.dev` pointing at the VPS IP, and
-**leave it grey-clouded (DNS only)**.
+Add an `A` record for `volunteersapi.brandonmarias.dev` pointing at the VPS IP,
+and **leave it grey-clouded (DNS only)**.
 
-This is the same trap that cost days on the main domain. With Cloudflare's
-proxy on, Caddy cannot complete the certificate challenge, because the request
-never reaches the VPS. Grey cloud, certificate issues in seconds.
-
-If the firewall is on, ports 80 and 443 have to be open — 80 is not optional,
-it is how the certificate gets issued:
+Same trap as the main domain: with Cloudflare's proxy on, certbot cannot
+complete the HTTP-01 challenge because the request never reaches the VPS.
 
 ```sh
-sudo ufw allow 80,443/tcp
+sudo certbot --nginx -d volunteersapi.brandonmarias.dev
 ```
 
-Check from anywhere:
+Certbot rewrites the server block with the TLS configuration and installs the
+renewal timer. Port 80 must stay open afterwards — that is how renewal works.
+
+Check from somewhere that is not the VPS:
 
 ```sh
-curl https://api.brandonmarias.dev/health
+curl https://volunteersapi.brandonmarias.dev/health
 ```
-
-### If you would rather not expose the VPS IP
-
-Grey-clouded DNS publishes the server's address. That is ordinary and fine for
-this. The alternative is Cloudflare Tunnel, which keeps the IP private and
-needs no open ports, at the cost of another moving part. It is a reasonable
-choice for a machine without a public IP; on a VPS it is optional.
 
 ## 4. Point the page at it
 
@@ -143,7 +149,7 @@ handles that honestly rather than showing a blank screen.
 ## Checking on it
 
 ```sh
-curl -s https://api.brandonmarias.dev/health | python3 -m json.tool
+curl -s https://volunteersapi.brandonmarias.dev/health | python3 -m json.tool
 journalctl -u volunteers-api -f
 ```
 
