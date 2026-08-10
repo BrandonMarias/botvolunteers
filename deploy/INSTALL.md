@@ -11,8 +11,11 @@ Tested target: 2 vCPU, 8 GB RAM, Ubuntu 22.04 or newer.
 
 ```sh
 sudo apt update
-sudo apt install -y python3 python3-venv git
+sudo apt install -y python3 python3-venv git nodejs npm
 ```
+
+Node is only there to run `wrangler`, the tool that uploads the finished site
+to Cloudflare Pages.
 
 Clone and set up an isolated Python environment, so this never fights with
 anything else on the box:
@@ -70,8 +73,20 @@ Wants=network-online.target
 Type=oneshot
 User=USER
 WorkingDirectory=/home/USER/botvolunteers
+EnvironmentFile=/etc/volunteers.env
 ExecStart=/home/USER/botvolunteers/deploy/run.sh
 TimeoutStartSec=45min
+```
+
+`/etc/volunteers.env` holds the Cloudflare credentials. Keep it out of the
+repository and readable only by root:
+
+```sh
+sudo tee /etc/volunteers.env >/dev/null <<'EOF'
+CLOUDFLARE_API_TOKEN=...
+CLOUDFLARE_ACCOUNT_ID=...
+EOF
+sudo chmod 600 /etc/volunteers.env
 ```
 
 `/etc/systemd/system/volunteers.timer`:
@@ -110,17 +125,43 @@ journalctl -u volunteers.service -f      # follow a run live
 
 ## Publishing
 
-Actions is no longer available to deploy the site, so GitHub Pages has to
-serve from a branch instead. `deploy/run.sh` force-pushes the built `site/`
-directory to an orphan `gh-pages` branch, which keeps it at exactly one commit
-no matter how many years it runs.
+The site goes to **Cloudflare Pages**, not GitHub.
 
-One-time setup:
+Two reasons. The site stays up on Cloudflare's CDN whether or not this VPS is
+running, so a dead scraper only means stale data, never a dead page — and the
+page says so on its own. And Cloudflare already runs this domain's DNS, so the
+custom domain and its certificate are handled in the same place, which the
+GitHub Pages route never managed to do.
 
-1. On the VPS, `ssh-keygen -t ed25519 -C "vps deploy"` and copy the `.pub` file
-2. GitHub → repo → Settings → Deploy keys → Add, paste it, tick **Allow write access**
-3. Set the repo's remote to SSH: `git remote set-url origin git@github.com:BrandonMarias/botvolunteers.git`
-4. GitHub → Settings → Pages → Source: **Deploy from a branch** → `gh-pages` / `(root)`
+GitHub is left holding the source code only. It is no longer in the path of the
+site working.
 
-A deploy key is scoped to this one repository and cannot touch anything else in
-the account, which a personal access token cannot say.
+### One-time setup
+
+**1. Create the Pages project**
+
+Cloudflare dashboard → Workers & Pages → Create → Pages → **Upload assets**.
+Name it `volunteers`. Upload anything to create it; the first real deploy will
+replace it.
+
+**2. Create an API token**
+
+My Profile → API Tokens → Create Token → **Edit Cloudflare Workers** template,
+or a custom token with `Account / Cloudflare Pages / Edit`.
+
+Copy the token and your Account ID (shown on the dashboard sidebar) into
+`/etc/volunteers.env` as described above.
+
+**3. Point the domain at it**
+
+Pages project → Custom domains → Set up a domain → `volunteers.brandonmarias.dev`.
+
+Cloudflare issues the certificate itself, usually within minutes. Remove the
+old DNS record pointing at GitHub Pages first, and leave the record Cloudflare
+creates **proxied** — unlike GitHub, Cloudflare Pages expects to sit behind its
+own proxy, which is what broke the earlier setup.
+
+**4. Retire the GitHub side**
+
+In the repo: Settings → Pages → Source → **None**, and delete the custom domain
+there so the two are not fighting over the same hostname.

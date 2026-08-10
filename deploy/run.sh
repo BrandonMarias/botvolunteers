@@ -2,9 +2,13 @@
 #
 # One scrape-and-publish cycle. Run by volunteers.service every 2 hours.
 #
-# Publishes by force-pushing site/ to an orphan gh-pages branch, so the branch
-# stays at exactly one commit however long this runs. Nothing here touches
-# master, so a bad run can never damage the source.
+# Publishes to Cloudflare Pages. GitHub is left holding the source only: it is
+# not in the path of the site working, which after Actions was disabled and the
+# custom domain certificate never issued is where it belongs. Cloudflare
+# already runs this domain's DNS, so the certificate is handled there too.
+#
+# Needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in the environment;
+# volunteers.service reads them from /etc/volunteers.env.
 
 set -euo pipefail
 
@@ -12,7 +16,7 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO"
 
 PY="$REPO/.venv/bin/python"
-BRANCH="gh-pages"
+PAGES_PROJECT="${PAGES_PROJECT:-volunteers}"
 
 echo "=== $(date -Is) starting ==="
 
@@ -48,23 +52,12 @@ if errors > total / 2:
     sys.exit(f"{errors}/{total} calendars failed - not publishing.")
 PY
 
-# Publish from a scratch worktree so the checkout above is left untouched.
-WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
+: "${CLOUDFLARE_API_TOKEN:?not set - see deploy/INSTALL.md}"
+: "${CLOUDFLARE_ACCOUNT_ID:?not set - see deploy/INSTALL.md}"
 
-cp -r site/. "$WORK/"
-cd "$WORK"
-git init --quiet
-git checkout --quiet -b "$BRANCH"
-# Pages serves the branch as-is; without this Jekyll would ignore files that
-# start with an underscore.
-touch .nojekyll
-git add -A
-git -c user.name="volunteers-bot" -c user.email="bot@localhost" \
-    commit --quiet -m "Availability as of $(date -Is)"
-git push --quiet --force "$REPO" "$BRANCH:$BRANCH"
-
-cd "$REPO"
-git push --quiet --force origin "$BRANCH:$BRANCH"
+npx --yes wrangler@latest pages deploy site \
+    --project-name "$PAGES_PROJECT" \
+    --branch main \
+    --commit-dirty=true
 
 echo "=== $(date -Is) published ==="
